@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WW2 Jet Shooter</title>
+<style>
+body { margin:0; font-family:sans-serif; overflow:hidden; background:#87ceeb; text-align:center; }
+#ageGate, #blocked { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  background:white; padding:30px; border-radius:10px; box-shadow:0 0 20px black; }
+#gameCanvas { display:block; margin:0 auto; background:#87ceeb; }
+button { padding:10px 20px; margin:10px; font-size:16px; cursor:pointer; }
+#score, #playerHealth { position:absolute; color:white; font-size:20px; display:none; }
+#score { top:10px; left:10px; }
+#playerHealth { top:10px; right:10px; }
+#miniMap { position:absolute; bottom:10px; right:10px; border:2px solid white; background:rgba(0,0,0,0.5); display:none; }
+h1 { color:white; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<h1>WW2 Jet Shooter</h1>
+
+<div id="ageGate">
+<h2>Are you under 13 or 13+?</h2>
+<button onclick="checkAge('under13')">Under 13</button>
+<button onclick="checkAge('13plus')">13+</button>
+</div>
+
+<div id="blocked" style="display:none;">
+<h2>Sorry, you are blocked from playing.</h2>
+</div>
+
+<div id="score">Score: 0</div>
+<div id="playerHealth">Health: 100</div>
+<canvas id="gameCanvas" width="800" height="500" style="display:none;"></canvas>
+<canvas id="miniMap" width="200" height="125"></canvas>
+
+<script>
+const ageGateDiv = document.getElementById('ageGate');
+const blockedDiv = document.getElementById('blocked');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const miniMapCanvas = document.getElementById('miniMap');
+const miniCtx = miniMapCanvas.getContext('2d');
+const scoreDiv = document.getElementById('score');
+const healthDiv = document.getElementById('playerHealth');
+
+let gameStarted = false;
+let score = 0;
+let mapWidth = 2000, mapHeight = 1500;
+
+let player = { x: 400, y: 400, width: 60, height: 60, speed:5, health:100 };
+let bullets = [];
+let enemies = [];
+let enemyBullets = [];
+let soldiers = [];
+let explosions = [];
+let clouds = [];
+
+// Load images
+const playerImg = new Image(); playerImg.src='https://i.ibb.co/k0s0JtY/ww2-plane.png';
+const enemyImg = new Image(); enemyImg.src='https://i.ibb.co/TL9V5dR/enemy-plane.png';
+const bulletImg = new Image(); bulletImg.src='https://i.ibb.co/0GFhNkp/bullet.png';
+const soldierImg = new Image(); soldierImg.src='https://i.ibb.co/3myk8Sn/soldier.png';
+
+// Clouds for scrolling
+for(let i=0;i<50;i++){
+  clouds.push({x:Math.random()*mapWidth, y:Math.random()*mapHeight, width:80, height:50, speed:0.3+Math.random()*0.3});
+}
+
+// Age gate
+function checkAge(selection){
+  if(selection==='under13'){
+    ageGateDiv.style.display='none';
+    blockedDiv.style.display='block';
+  } else {
+    ageGateDiv.style.display='none';
+    canvas.style.display='block';
+    miniMapCanvas.style.display='block';
+    scoreDiv.style.display='block';
+    healthDiv.style.display='block';
+    gameStarted = true;
+    spawnSoldiers();
+    spawnEnemyWaves();
+    loop();
+  }
+}
+
+// Controls
+let keys = {};
+document.addEventListener('keydown', e=>keys[e.key]=true);
+document.addEventListener('keyup', e=>keys[e.key]=false);
+
+// Player shooting
+document.addEventListener('keydown', e=>{
+  if(e.key===' ' && gameStarted) bullets.push({x:player.x+player.width/2-5, y:player.y, width:10, height:20, speed:7});
+});
+
+// Spawn soldiers
+function spawnSoldiers(){
+  for(let i=0;i<7;i++){
+    let x = Math.random()*mapWidth;
+    let y = 450 + Math.random()*500;
+    soldiers.push({x,y,width:40,height:40});
+  }
+}
+
+// Enemy waves
+function spawnEnemyWaves(){
+  setInterval(()=>{
+    if(!gameStarted) return;
+    let type = Math.random()<0.5 ? 'plane' : 'soldier';
+    if(type==='plane'){
+      let enemyX = Math.random()*mapWidth;
+      let enemyY = Math.random()*mapHeight/2;
+      enemies.push({x:enemyX, y:enemyY, width:50, height:50, health:30, speed:1+Math.random()*2});
+    } else {
+      let x = Math.random()*mapWidth;
+      let y = 450 + Math.random()*500;
+      soldiers.push({x,y,width:40,height:40});
+    }
+  },1500);
+}
+
+// Soldiers shooting bullets
+setInterval(()=>{
+  if(!gameStarted) return;
+  soldiers.forEach(s=>{
+    enemyBullets.push({x:s.x+10, y:s.y, width:6, height:12, speed:4});
+  });
+},2000);
+
+// Add explosion
+function addExplosion(x,y){
+  explosions.push({x,y,frame:0});
+}
+
+// Update game
+function update(){
+  if(!gameStarted) return;
+
+  // Move player
+  if(keys['ArrowLeft'] && player.x>0) player.x-=player.speed;
+  if(keys['ArrowRight'] && player.x<mapWidth-player.width) player.x+=player.speed;
+  if(keys['ArrowUp'] && player.y>0) player.y-=player.speed;
+  if(keys['ArrowDown'] && player.y<mapHeight-player.height) player.y+=player.speed;
+
+  // Move bullets
+  bullets.forEach((b,i)=>{ b.y-=b.speed; if(b.y<0) bullets.splice(i,1); });
+
+  // Move clouds
+  clouds.forEach(c=>{ c.x -= c.speed; if(c.x+ c.width <0) c.x = mapWidth; });
+
+  // Move enemies
+  enemies.forEach((e,i)=>{
+    e.y += e.speed;
+    bullets.forEach((b,j)=>{
+      if(b.x<b.x+e.width && b.x+b.width>e.x && b.y<b.y+e.height && b.y+b.height>e.y){
+        b.y=-100; e.health-=10;
+        addExplosion(e.x,e.y);
+        if(e.health<=0){enemies.splice(i,1); score+=20; scoreDiv.innerText='Score: '+score;}
+      }
+    });
+    if(player.x<e.x+e.width && player.x+player.width>e.x && player.y<e.y+e.height && player.y+player.height>e.y){
+      player.health-=20; healthDiv.innerText='Health: '+player.health; addExplosion(e.x,e.y);
+      enemies.splice(i,1);
+      if(player.health<=0) gameOver();
+    }
+  });
+
+  // Enemy bullets
+  enemyBullets.forEach((b,i)=>{
+    b.y += b.speed;
+    if(player.x<b.x+b.width && player.x+player.width>b.x && player.y<b.y+b.height && player.y+player.height>b.y){
+      player.health-=10; healthDiv.innerText='Health: '+player.health; enemyBullets.splice(i,1);
+      addExplosion(player.x,player.y);
+      if(player.health<=0) gameOver();
+    }
+  });
+
+  // Explosions frame update
+  explosions.forEach((exp,i)=>{ exp.frame++; if(exp.frame>10) explosions.splice(i,1); });
+}
+
+// Draw everything
+function draw(){
+  if(!gameStarted) return;
+
+  let camX = player.x - canvas.width/2;
+  let camY = player.y - canvas.height/2;
+  if(camX<0) camX=0; if(camY<0) camY=0;
+  if(camX>mapWidth-canvas.width) camX=mapWidth-canvas.width;
+  if(camY>mapHeight-canvas.height) camY=mapHeight-canvas.height;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Terrain
+  for(let i=0;i<mapWidth;i+=100){
+    for(let j=0;j<mapHeight;j+=100){
+      ctx.fillStyle=(i+j)%200===0 ? '#228B22' : '#7CFC00';
+      ctx.fillRect(i-camX,j-camY,100,100);
+    }
+  }
+
+  // Clouds
+  clouds.forEach(c=>{ ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.fillRect(c.x-camX,c.y-camY,c.width,c.height); });
+
+  // Soldiers
+  soldiers.forEach(s=>ctx.drawImage(soldierImg,s.x-camX,s.y-camY,s.width,s.height));
+
+  // Enemies
+  enemies.forEach(e=>ctx.drawImage(enemyImg,e.x-camX,e.y-camY,e.width,e.height));
+
+  // Bullets
+  bullets.forEach(b=>ctx.drawImage(bulletImg,b.x-camX,b.y-camY,b.width,b.height));
+  enemyBullets.forEach(b=>{ ctx.fillStyle='red'; ctx.fillRect(b.x-camX,b.y-camY,b.width,b.height); });
+
+  // Player
+  ctx.drawImage(playerImg, player.x-camX, player.y-camY, player.width, player.height);
+
+  // Explosions
+  explosions.forEach(exp=>{
+    ctx.fillStyle='red';
+    ctx.beginPath();
+    ctx.arc(exp.x-camX,exp.y-camY,10+exp.frame*2,0,2*Math.PI);
+    ctx.fill();
+  });
+
+  // Mini-map
+  drawMiniMap();
+
+  // Enemy territory
+  ctx.fillStyle='black'; ctx.font='20px Arial';
+  ctx.fillText('Enemy Territory: Soviet NZ', 10, 30);
+}
+
+// Mini-map
+function drawMiniMap(){
+  miniCtx.clearRect(0,0,miniMapCanvas.width,miniMapCanvas.height);
+
+  // Draw player on mini-map
+  miniCtx.fillStyle='green';
+  miniCtx.fillRect(player.x/mapWidth*miniMapCanvas.width, player.y/mapHeight*miniMapCanvas.height,5,5);
+
+  // Draw enemies on mini-map
+  miniCtx.fillStyle='red';
+  enemies.forEach(e=>{
+    miniCtx.fillRect(e.x/mapWidth*miniMapCanvas.width, e.y/mapHeight*miniMapCanvas.height,3,3);
+  });
+
+  // Draw soldiers on mini-map
+  miniCtx.fillStyle='orange';
+  soldiers.forEach(s=>{
+    miniCtx.fillRect(s.x/mapWidth*miniMapCanvas.width, s.y/mapHeight*miniMapCanvas.height,2,2);
+  });
+}
+
+// Main loop
+function loop(){
+  update();
+  draw();
+  if(gameStarted) requestAnimationFrame(loop);
+}
+
+// Game over
+function gameOver(){
+  gameStarted=false;
+  alert('Game Over! Final Score: '+score);
+  location.reload();
+}
+</script>
+</body>
+</html>
